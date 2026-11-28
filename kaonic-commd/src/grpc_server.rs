@@ -61,7 +61,7 @@ fn ofdm_mcs_from_u32(v: u32) -> OfdmMcs {
         4 => OfdmMcs::QpskC3_4,
         5 => OfdmMcs::QamC1_2,
         6 => OfdmMcs::QamC3_4,
-        _ => OfdmMcs::QamC3_4,
+        _ => OfdmMcs::QpskC1_2,
     }
 }
 
@@ -207,12 +207,12 @@ fn modulation_from_proto(req: &RadioModulation) -> Modulation {
             mcs: ofdm_mcs_from_u32(o.mcs),
             opt: ofdm_opt_from_u32(o.opt),
             // PDT is no longer a user parameter; it is derived from the bandwidth option.
-            tx_power: o.tx_power as u8,
+            tx_power: u8::try_from(o.tx_power).unwrap_or(u8::MAX),
         }),
         Some(ProtoModulation::Qpsk(q)) => Modulation::Qpsk(QpskModulation {
             fchip: qpsk_fchip_from_u32(q.chip_freq),
             mode: qpsk_mode_from_u32(q.rate_mode),
-            tx_power: q.tx_power as u8,
+            tx_power: u8::try_from(q.tx_power).unwrap_or(u8::MAX),
         }),
         Some(ProtoModulation::Fsk(_)) => Modulation::Fsk,
         None => Modulation::Off,

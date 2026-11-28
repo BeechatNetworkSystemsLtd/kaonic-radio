@@ -6,7 +6,7 @@ use std::{
     time::Instant,
 };
 
-use radio_common::{modulation::OfdmModulation, Modulation, RadioConfig, RadioConfigBuilder};
+use radio_common::{modulation::OfdmModulation, Modulation, RadioConfig, RadioConfigBuilder, TxPowerLimits};
 use radio_rf215::{
     baseband::BasebandFrame,
     bus::{BusInterrupt, SpiBus},
@@ -72,6 +72,8 @@ pub struct Kaonic1SRadio {
     modulation: Modulation,
     accelerator: Accelerator,
     fpga: Option<Arc<Mutex<Kaonic1SFpga>>>,
+    /// The board's ceiling; every modulation set is capped to it.
+    tx_power: TxPowerLimits,
 
     noise_dbm: i8,
 }
@@ -82,6 +84,7 @@ impl Kaonic1SRadio {
         event: Kaonic1SRadioEvent,
         fem: Kaonic1SRadioFem,
         fpga: Option<Arc<Mutex<Kaonic1SFpga>>>,
+        tx_power: TxPowerLimits,
     ) -> Self {
         Self {
             radio,
@@ -92,6 +95,7 @@ impl Kaonic1SRadio {
             modulation: Modulation::Ofdm(OfdmModulation::default()),
             accelerator: Accelerator::Native,
             fpga,
+            tx_power,
             noise_dbm: -127,
         }
     }
@@ -110,6 +114,8 @@ impl Radio for Kaonic1SRadio {
     type RxFrame = Kaonic1SFrame;
 
     fn set_modulation(&mut self, modulation: &Modulation) -> Result<(), KaonicError> {
+        // Never above what the board's amplifier takes, whoever asks.
+        let modulation = &modulation.capped(&self.tx_power);
         log::debug!("set modulation ({}) = {}", self.radio.name(), modulation);
 
         self.radio.configure(modulation)?;
@@ -281,6 +287,10 @@ impl Radio for Kaonic1SRadio {
 
     fn band_ranges(&self) -> BandRanges {
         self.fem.ranges()
+    }
+
+    fn tx_power_limits(&self) -> TxPowerLimits {
+        self.tx_power
     }
 
     fn set_filter(&mut self, filter: Option<u8>) -> Result<(), KaonicError> {

@@ -1,4 +1,4 @@
-use radio_common::{Modulation, RadioConfig};
+use radio_common::{Modulation, RadioConfig, TxPowerLimits};
 
 pub use radio_common::Accelerator;
 pub use radio_common::{Antenna, RadioBand};
@@ -61,6 +61,12 @@ pub trait Radio {
     /// which one is in use. Empty on a radio without filter control.
     fn get_filter(&self) -> FilterState {
         FilterState::default()
+    }
+
+    /// The highest transmit power the board's amplifier takes, per modulation; every
+    /// modulation set is capped to it.
+    fn tx_power_limits(&self) -> TxPowerLimits {
+        TxPowerLimits::REGISTER_MAX
     }
 
     /// The frequency ranges the radio's front end is built for, for display:

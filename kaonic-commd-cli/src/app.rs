@@ -2,7 +2,8 @@ use std::collections::VecDeque;
 
 pub const MAX_RX_LOG: usize = 200;
 pub const TX_POWER_MIN: u32 = 0;
-pub const TX_POWER_MAX: u32 = 30;
+/// The board ceiling for OFDM up to MCS 3; commd caps each modulation and MCS itself.
+pub const TX_POWER_MAX: u32 = 25;
 
 // ─── Modulation ────────────────────────────────────────────────────────────
 
@@ -309,7 +310,7 @@ impl App {
             channel_spacing_khz: String::from("200"),
             bw_wide: false,
             mod_type: ModType::Ofdm,
-            ofdm_mcs: OfdmMcs::QamC34,
+            ofdm_mcs: OfdmMcs::QpskC12,
             ofdm_opt: OfdmOpt::Opt1,
             qpsk_fchip: QpskFchip::F100,
             qpsk_mode: QpskMode::Mode0,

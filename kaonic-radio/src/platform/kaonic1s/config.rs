@@ -4,6 +4,11 @@
 //! the kernel-space radio gets the same wiring from the device tree. The
 //! front-end lines are used by both.
 
+use radio_common::{
+    modulation::{OfdmMcs, QpskRateMode, FSK_SYMBOL_RATE_COUNT},
+    TxPowerLimits,
+};
+
 use crate::{
     error::KaonicError,
     filter::BandRanges,
@@ -32,6 +37,8 @@ pub(super) struct RadioBusConfig {
     pub ranges: BandRanges,
     /// The start frequency.
     pub start_hz: u64,
+    /// The highest transmit power the board's amplifier takes, per modulation.
+    pub tx_power: TxPowerLimits,
 }
 
 
@@ -49,6 +56,21 @@ const RANGES_1S: BandRanges = BandRanges {
 const RANGES_1X_REV_09: BandRanges = BandRanges {
     sub_ghz: Some(KAONIC1X_SUB_GHZ),
     band_24: Some(BAND_24),
+};
+
+/// The prototypes and kaonic1s r24/r30: OFDM 25 at every MCS, O-QPSK and FSK 20. A safe
+/// starting point for the amplifier.
+const TX_POWER_1S: TxPowerLimits = TxPowerLimits {
+    ofdm: [25; OfdmMcs::COUNT],
+    qpsk: [20; QpskRateMode::COUNT],
+    fsk: [20; FSK_SYMBOL_RATE_COUNT],
+};
+/// kaonic1x r09: OFDM 25, backed off for 16-QAM (MCS 4-6) so it stays linear; O-QPSK and
+/// FSK 20.
+const TX_POWER_1X_REV_09: TxPowerLimits = TxPowerLimits {
+    ofdm: [25, 25, 25, 25, 23, 21, 19],
+    qpsk: [20; QpskRateMode::COUNT],
+    fsk: [20; FSK_SYMBOL_RATE_COUNT],
 };
 
 const START_HZ: u64 = 869_535_000;
@@ -80,6 +102,7 @@ const RADIO_CONFIG_REV_A: [RadioBusConfig; 2] = [
         bank: bank::PROTO,
         ranges: RANGES_PROTO,
         start_hz: START_HZ,
+        tx_power: TX_POWER_1S,
     },
     RadioBusConfig {
         name: "rfb",
@@ -105,6 +128,7 @@ const RADIO_CONFIG_REV_A: [RadioBusConfig; 2] = [
         bank: bank::PROTO,
         ranges: RANGES_PROTO,
         start_hz: START_HZ,
+        tx_power: TX_POWER_1S,
     },
 ];
 
@@ -141,6 +165,7 @@ const fn radio_config_rev_b(
             bank,
             ranges,
             start_hz: START_HZ,
+            tx_power: TX_POWER_1S,
         },
         RadioBusConfig {
             name: "rfb",
@@ -169,6 +194,7 @@ const fn radio_config_rev_b(
             bank,
             ranges,
             start_hz: START_HZ,
+            tx_power: TX_POWER_1S,
         },
     ]
 }
@@ -204,6 +230,7 @@ const RADIO_CONFIG_REV_30: [RadioBusConfig; 2] = [
         bank: bank::KAONIC1S_R30,
         ranges: RANGES_1S,
         start_hz: START_HZ,
+        tx_power: TX_POWER_1S,
     },
     RadioBusConfig {
         name: "rfb",
@@ -229,6 +256,7 @@ const RADIO_CONFIG_REV_30: [RadioBusConfig; 2] = [
         bank: bank::KAONIC1S_R30,
         ranges: RANGES_1S,
         start_hz: START_HZ,
+        tx_power: TX_POWER_1S,
     },
 ];
 
@@ -259,6 +287,7 @@ const RADIO_CONFIG_1X_REV_09: [RadioBusConfig; 2] = [
         bank: bank::KAONIC1X_R09,
         ranges: RANGES_1X_REV_09,
         start_hz: START_HZ_1X,
+        tx_power: TX_POWER_1X_REV_09,
     },
     RadioBusConfig {
         name: "rfb",
@@ -281,6 +310,7 @@ const RADIO_CONFIG_1X_REV_09: [RadioBusConfig; 2] = [
         bank: bank::KAONIC1X_R09,
         ranges: RANGES_1X_REV_09,
         start_hz: START_HZ_1X,
+        tx_power: TX_POWER_1X_REV_09,
     },
 ];
 

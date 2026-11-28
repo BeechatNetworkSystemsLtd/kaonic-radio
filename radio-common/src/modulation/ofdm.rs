@@ -13,6 +13,11 @@ pub enum OfdmMcs {
     QamC3_4 = 0x06,     // 16-QAM, coding rate 3/4
 }
 
+impl OfdmMcs {
+    /// MCS 0 to 6.
+    pub const COUNT: usize = 7;
+}
+
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum OfdmBandwidthOption {
@@ -45,7 +50,8 @@ pub struct OfdmModulation {
 impl Default for OfdmModulation {
     fn default() -> Self {
         Self {
-            mcs: OfdmMcs::QamC3_4,
+            // QPSK 1/2: the board's full transmit power, with no back-off for 16-QAM.
+            mcs: OfdmMcs::QpskC1_2,
             opt: OfdmBandwidthOption::Option1,
             tx_power: 10,
         }

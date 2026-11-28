@@ -29,6 +29,7 @@ use std::{
 
 use radio_common::{
     modulation::OfdmModulation, Hertz, Modulation, RadioConfig, RadioConfigBuilder,
+    TxPowerLimits,
 };
 
 use crate::{
@@ -320,6 +321,8 @@ pub struct Kaonic1SRadio {
     modulation: Modulation,
     accelerator: Accelerator,
     fpga: Option<Arc<Mutex<Kaonic1SFpga>>>,
+    /// The board's ceiling; every modulation set is capped to it.
+    tx_power: TxPowerLimits,
 }
 
 impl Kaonic1SRadio {
@@ -359,6 +362,7 @@ impl Kaonic1SRadio {
             modulation: Modulation::Ofdm(OfdmModulation::default()),
             accelerator: Accelerator::Native,
             fpga,
+            tx_power: board.tx_power,
         };
 
         // Start from a known state whatever a previous run left behind: one
@@ -377,7 +381,8 @@ impl Kaonic1SRadio {
         let modulation = Modulation::Ofdm(OfdmModulation {
             tx_power: 18,
             ..Default::default()
-        });
+        })
+        .capped(&board.tx_power);
 
         match band_of(config.freq) {
             Some(band) if radio.bands[band_index(band)].is_some() => {
@@ -512,6 +517,8 @@ impl Radio for Kaonic1SRadio {
     }
 
     fn set_modulation(&mut self, modulation: &Modulation) -> Result<(), KaonicError> {
+        // Never above what the board's amplifier takes, whoever asks.
+        let modulation = &modulation.capped(&self.tx_power);
         log::debug!("set modulation ({}) = {}", self.name, modulation);
 
         self.trx_mut().set_modulation(modulation)?;
@@ -671,6 +678,10 @@ impl Radio for Kaonic1SRadio {
 
     fn band_ranges(&self) -> BandRanges {
         self.fem.ranges()
+    }
+
+    fn tx_power_limits(&self) -> TxPowerLimits {
+        self.tx_power
     }
 
     /// The hub writes the driver's settings itself, so the frequency the
