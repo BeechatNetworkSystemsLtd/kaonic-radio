@@ -8,7 +8,7 @@ use std::{
 
 use kaonic_ctrl::{
     protocol::{
-        BandRangeInfo, FilterInfo, GetFiltersResponse, GetStatisticsResponse, Message,
+        BandRangeInfo, FilterInfo, GetFiltersResponse, GetRadioLimitsResponse, GetStatisticsResponse, Message,
         MessageBuilder, Payload, RadioFrame, ReceiveModule, TransmitModule,
     },
     server::ServerHandler,
@@ -468,6 +468,19 @@ impl ServerHandler<Message> for RadioServer {
                             })
                         })
                         .collect(),
+                    });
+                } else {
+                    response.payload = Payload::Error;
+                }
+            }
+            Payload::GetRadioLimitsRequest(get) => {
+                if get.module < self.radios.len() {
+                    let limits = self.radios[get.module].lock().unwrap().tx_power_limits();
+                    response.payload = Payload::GetRadioLimitsResponse(GetRadioLimitsResponse {
+                        module: get.module,
+                        ofdm_tx_power: limits.ofdm.to_vec(),
+                        qpsk_tx_power: limits.qpsk.to_vec(),
+                        fsk_tx_power: limits.fsk.to_vec(),
                     });
                 } else {
                     response.payload = Payload::Error;

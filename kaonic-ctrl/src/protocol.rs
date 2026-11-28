@@ -212,6 +212,24 @@ pub struct SetFilterRequest {
     pub filter: Option<u8>,
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct GetRadioLimitsRequest {
+    pub module: usize,
+}
+
+/// The highest transmit power (PAC.TXPWR, 0–31) the board's amplifier takes on this module,
+/// per modulation and rate. commd caps every modulation it sets to these.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GetRadioLimitsResponse {
+    pub module: usize,
+    /// MR-OFDM, by MCS (`OfdmMcs::COUNT` entries).
+    pub ofdm_tx_power: Vec<u8>,
+    /// MR-O-QPSK, by rate mode (`QpskRateMode::COUNT` entries).
+    pub qpsk_tx_power: Vec<u8>,
+    /// MR-FSK, by symbol rate (`FSK_SYMBOL_RATE_COUNT` entries).
+    pub fsk_tx_power: Vec<u8>,
+}
+
 //***********************************************************************************************//
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -250,6 +268,8 @@ pub enum Payload {
     GetFiltersResponse(GetFiltersResponse),
     SetFilterRequest(SetFilterRequest),
     SetFilterResponse,
+    GetRadioLimitsRequest(GetRadioLimitsRequest),
+    GetRadioLimitsResponse(GetRadioLimitsResponse),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -481,6 +501,27 @@ mod tests {
         let mut expected = vec![0xb1];
         expected.extend_from_slice(b"SetFilterResponse");
         assert_eq!(encode(&Payload::SetFilterResponse), expected);
+    }
+
+    #[test]
+    fn radio_limit_messages_have_a_fixed_encoding() {
+        let get = Payload::GetRadioLimitsRequest(GetRadioLimitsRequest { module: 1 });
+        let mut expected = vec![0x81, 0xb5];
+        expected.extend_from_slice(b"GetRadioLimitsRequest");
+        expected.extend_from_slice(&[0x91, 0x01]);
+        assert_eq!(encode(&get), expected);
+
+        let response = Payload::GetRadioLimitsResponse(GetRadioLimitsResponse {
+            module: 0,
+            ofdm_tx_power: vec![25, 25, 25, 25, 23, 21, 19],
+            qpsk_tx_power: vec![20; 5],
+            fsk_tx_power: vec![20; 6],
+        });
+        let mut expected = vec![0x81, 0xb6];
+        expected.extend_from_slice(b"GetRadioLimitsResponse");
+        expected.extend_from_slice(&[0x94, 0x00, 0x97, 25, 25, 25, 25, 23, 21, 19]);
+        expected.extend_from_slice(&[0x95, 20, 20, 20, 20, 20, 0x96, 20, 20, 20, 20, 20, 20]);
+        assert_eq!(encode(&response), expected);
     }
 
     #[test]
