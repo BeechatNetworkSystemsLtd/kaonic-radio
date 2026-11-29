@@ -39,7 +39,12 @@ pub(super) struct RadioBusConfig {
     pub start_hz: u64,
     /// The highest transmit power the board's amplifier takes, per modulation.
     pub tx_power: TxPowerLimits,
+    pub fe_mode: u8,
+    pub ext_pa_out_en: Option<LinuxGpioLineConfig>,
 }
+
+const FE_MODE_1S: u8 = 2;
+const FE_MODE_1X_REV_09: u8 = 3;
 
 
 /// The prototypes.
@@ -103,6 +108,8 @@ const RADIO_CONFIG_REV_A: [RadioBusConfig; 2] = [
         ranges: RANGES_PROTO,
         start_hz: START_HZ,
         tx_power: TX_POWER_1S,
+        fe_mode: FE_MODE_1S,
+        ext_pa_out_en: None,
     },
     RadioBusConfig {
         name: "rfb",
@@ -129,6 +136,8 @@ const RADIO_CONFIG_REV_A: [RadioBusConfig; 2] = [
         ranges: RANGES_PROTO,
         start_hz: START_HZ,
         tx_power: TX_POWER_1S,
+        fe_mode: FE_MODE_1S,
+        ext_pa_out_en: None,
     },
 ];
 
@@ -166,6 +175,8 @@ const fn radio_config_rev_b(
             ranges,
             start_hz: START_HZ,
             tx_power: TX_POWER_1S,
+            fe_mode: FE_MODE_1S,
+            ext_pa_out_en: None,
         },
         RadioBusConfig {
             name: "rfb",
@@ -195,6 +206,8 @@ const fn radio_config_rev_b(
             ranges,
             start_hz: START_HZ,
             tx_power: TX_POWER_1S,
+            fe_mode: FE_MODE_1S,
+            ext_pa_out_en: None,
         },
     ]
 }
@@ -231,6 +244,8 @@ const RADIO_CONFIG_REV_30: [RadioBusConfig; 2] = [
         ranges: RANGES_1S,
         start_hz: START_HZ,
         tx_power: TX_POWER_1S,
+        fe_mode: FE_MODE_1S,
+        ext_pa_out_en: None,
     },
     RadioBusConfig {
         name: "rfb",
@@ -257,6 +272,8 @@ const RADIO_CONFIG_REV_30: [RadioBusConfig; 2] = [
         ranges: RANGES_1S,
         start_hz: START_HZ,
         tx_power: TX_POWER_1S,
+        fe_mode: FE_MODE_1S,
+        ext_pa_out_en: None,
     },
 ];
 
@@ -288,6 +305,11 @@ const RADIO_CONFIG_1X_REV_09: [RadioBusConfig; 2] = [
         ranges: RANGES_1X_REV_09,
         start_hz: START_HZ_1X,
         tx_power: TX_POWER_1X_REV_09,
+        fe_mode: FE_MODE_1X_REV_09,
+        ext_pa_out_en: Some(LinuxGpioLineConfig {
+            chip: GPIO_EXP0_1X_REV_09,
+            offset: 13,
+        }),
     },
     RadioBusConfig {
         name: "rfb",
@@ -311,6 +333,11 @@ const RADIO_CONFIG_1X_REV_09: [RadioBusConfig; 2] = [
         ranges: RANGES_1X_REV_09,
         start_hz: START_HZ_1X,
         tx_power: TX_POWER_1X_REV_09,
+        fe_mode: FE_MODE_1X_REV_09,
+        ext_pa_out_en: Some(LinuxGpioLineConfig {
+            chip: GPIO_EXP0_1X_REV_09,
+            offset: 14,
+        }),
     },
 ];
 
@@ -413,6 +440,16 @@ pub(super) fn create_fem(
     );
 
     fem.set_filter(None, Some(config.start_hz))?;
+
+    if let Some(line) = &config.ext_pa_out_en {
+        match LinuxOutputPin::new_from_line(line.chip, line.offset, &format!("{}-ext-pa-out-en", config.name)) {
+            Ok(pin) => {
+                log::info!("{}: transmitter on the board's own amplifier", config.name);
+                fem.hold_low(pin);
+            }
+            Err(err) => log::error!("{}: can't drive the external amplifier select low: {:?}", config.name, err),
+        }
+    }
 
     Ok(fem)
 }

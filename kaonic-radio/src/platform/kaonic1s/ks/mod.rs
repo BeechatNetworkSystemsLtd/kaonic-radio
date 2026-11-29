@@ -103,6 +103,9 @@ const ATTR_PATHS: [&str; ATTR_COUNT] = [
     "fcs",
 ];
 
+/// The frontend pin configuration, written once at start.
+const FE_MODE_ATTR: &str = "frontend/fe_mode";
+
 /// Values of [`Attr::Modulation`], which the driver takes by name.
 const MODULATION_OFDM: u32 = 0;
 const MODULATION_QPSK: u32 = 1;
@@ -369,6 +372,18 @@ impl Kaonic1SRadio {
         // transceiver per chip on the air, the other off.
         for band in radio.bands.iter().flatten() {
             band.link_down();
+        }
+
+        // The board's frontend pin configuration. A driver without the setting
+        // keeps its own (configuration 2).
+        if let Some(band) = &radio.bands[band_index(RadioBand::Band09)] {
+            match band.attrs.write(FE_MODE_ATTR, &board.fe_mode.to_string()) {
+                Ok(()) => log::info!("{}: frontend mode {}", band.iface, board.fe_mode),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    log::warn!("{}: the driver has no frontend mode setting; wanted {}", band.iface, board.fe_mode)
+                }
+                Err(err) => log::warn!("{}: can't set frontend mode {}: {}", band.iface, board.fe_mode, err),
+            }
         }
 
         // The same starting point as the user-space radio, so two boards

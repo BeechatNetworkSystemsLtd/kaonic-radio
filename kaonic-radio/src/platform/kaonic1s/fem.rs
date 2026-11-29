@@ -1,4 +1,5 @@
-//! Front-end module control: the band filters and the 2.4 GHz antenna switch.
+//! Front-end module control: the band filters, the 2.4 GHz antenna switch and the external
+//! amplifier select.
 //!
 //! These lines hang off the board's I/O expanders and belong to neither radio
 //! driver, so both the user-space and the kernel-space radio drive them here.
@@ -32,6 +33,8 @@ pub struct Kaonic1SRadioFem {
     flt_24: Option<LinuxOutputPin>,
     ant_24: Option<LinuxOutputPin>,
     ant_24_sel: Antenna,
+    /// Lines kept driven low for as long as the radio runs.
+    held_low: Vec<LinuxOutputPin>,
 }
 
 impl Kaonic1SRadioFem {
@@ -57,7 +60,13 @@ impl Kaonic1SRadioFem {
             flt_24,
             ant_24,
             ant_24_sel: Antenna::default(),
+            held_low: Vec::new(),
         }
+    }
+
+    /// Keeps `pin` (requested low) for as long as this front end lives.
+    pub fn hold_low(&mut self, pin: LinuxOutputPin) {
+        self.held_low.push(pin);
     }
 
     pub fn set_antenna(&mut self, band: RadioBand, antenna: Antenna) -> Result<(), KaonicError> {
