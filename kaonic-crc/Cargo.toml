@@ -1,18 +1,17 @@
 [package]
 name = "kaonic-crc"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.85"
 
-[features]
-default = ["machine-kaonic1s"]
-machine-kaonic1s = ["dep:libc"]
-machine-host = []
-
 [dependencies]
 
+[dev-dependencies]
+# Independent implementations to check against and benchmark with.
 crc32fast = "1.4"
+crc = "3.4"
+libz-sys = { version = "1.1", default-features = false, features = ["static"] }
 
-log = "0.4"
-
-libc = { version = "0.2", optional = true }
+[[bench]]
+name = "crc"
+harness = false

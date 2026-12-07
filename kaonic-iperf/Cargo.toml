@@ -8,8 +8,8 @@ repository = "https://github.com/BeechatNetworkSystemsLtd/kaonic-radio"
 
 [features]
 default = ["machine-kaonic1s"]
-machine-kaonic1s = ["kaonic-crc/machine-kaonic1s", "kaonic-ctrl/machine-kaonic1s"]
-machine-host = ["kaonic-crc/machine-host", "kaonic-ctrl/machine-host"]
+machine-kaonic1s = ["kaonic-ctrl/machine-kaonic1s"]
+machine-host = ["kaonic-ctrl/machine-host"]
 
 [dependencies]
 # Logging
@@ -29,7 +29,7 @@ tokio-util = "0.7.15"
 clap = { version = "4", features = ["derive"] }
 
 # CRC
-kaonic-crc = { path = "../kaonic-crc/", default-features = false }
+kaonic-crc = { path = "../kaonic-crc/" }
 
 # Config parsing
 serde = { version = "1.0", features = ["derive"] }

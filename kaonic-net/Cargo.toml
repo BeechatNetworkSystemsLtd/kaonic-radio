@@ -6,8 +6,8 @@ rust-version = "1.75"
 
 [features]
 default = ["machine-kaonic1s"]
-machine-kaonic1s = ["kaonic-crc/machine-kaonic1s"]
-machine-host = ["kaonic-crc/machine-host"]
+machine-kaonic1s = []
+machine-host = []
 
 [dependencies]
 
@@ -18,4 +18,4 @@ rand = { version = "=0.8.5", default-features = false }
 log = "0.4"
 
 kaonic-frame = { path="../kaonic-frame/" }
-kaonic-crc = { path="../kaonic-crc/", default-features = false }
+kaonic-crc = { path="../kaonic-crc/" }
