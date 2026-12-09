@@ -1,0 +1,18 @@
+[package]
+name = "kaonic-fec"
+version = "0.1.0"
+description = "Radio frame FEC (CRC-32 and byte-interleaved shortened Reed-Solomon) and packet-level XOR parity"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/BeechatNetworkSystemsLtd/kaonic-radio"
+keywords = ["fec", "reed-solomon", "erasure-coding", "radio"]
+categories = ["algorithms", "encoding"]
+
+[dependencies]
+kaonic-crc = { path = "../kaonic-crc" }
+kaonic-frame = { path = "../kaonic-frame" }
+
+[[bench]]
+name = "fec"
+harness = false

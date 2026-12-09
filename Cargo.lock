@@ -996,6 +996,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kaonic-fec"
+version = "0.1.0"
+dependencies = [
+ "kaonic-crc",
+ "kaonic-frame",
+]
+
+[[package]]
 name = "kaonic-frame"
 version = "0.1.0"
 
