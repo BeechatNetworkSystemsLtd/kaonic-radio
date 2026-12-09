@@ -1,7 +1,9 @@
 [package]
 name = "kaonic-frame"
 version = "0.1.0"
+description = "Fixed-capacity, no_std byte buffers for radio frames"
 edition = "2021"
-rust-version = "1.75"
+rust-version = "1.85"
+license = "MIT"
 
 [dependencies]
