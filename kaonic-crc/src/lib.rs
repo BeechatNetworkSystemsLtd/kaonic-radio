@@ -12,6 +12,7 @@
 //! assert_eq!(kaonic_crc::crc32(b"123456789"), 0xCBF4_3926);
 //! ```
 
+#![no_std]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
