@@ -44,15 +44,17 @@ static TABLES: [[u32; 256]; WIDTH] = tables::<WIDTH>();
 
 /// Extends the finished CRC value `crc` (0 for a new message) over `data` using `N` tables,
 /// where `N` is 1 or at least 4.
-///
-/// Not inlined, so the table base is a runtime argument: this lets the compiler compute each
-/// table's address once per call rather than once per lookup.
-#[inline(never)]
 fn update_with<const N: usize>(t: &[[u32; 256]; N], crc: u32, data: &[u8]) -> u32 {
+    let byte = |c: u32, b: u8| (c >> 8) ^ t[0][((c ^ b as u32) & 0xff) as usize];
     let mut c = !crc;
     let mut rest = data;
     if N >= 4 {
-        let mut chunks = data.chunks_exact(N);
+        // Bytes up to a 4-byte boundary go one at a time, so the word loads are aligned.
+        let (head, body) = data.split_at(data.as_ptr().align_offset(4).min(data.len()));
+        for &b in head {
+            c = byte(c, b);
+        }
+        let mut chunks = body.chunks_exact(N);
         for chunk in &mut chunks {
             // The running CRC is folded into the first four bytes of the step.
             let x = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) ^ c;
@@ -68,13 +70,15 @@ fn update_with<const N: usize>(t: &[[u32; 256]; N], crc: u32, data: &[u8]) -> u3
         rest = chunks.remainder();
     }
     for &b in rest {
-        c = (c >> 8) ^ t[0][((c ^ b as u32) & 0xff) as usize];
+        c = byte(c, b);
     }
     !c
 }
 
 pub(crate) fn update(crc: u32, data: &[u8]) -> u32 {
-    update_with(&TABLES, crc, data)
+    // The table address is hidden from the optimiser, which would otherwise fold each table's
+    // constant offset into every lookup and, on some targets, add an instruction per byte.
+    update_with(core::hint::black_box(&TABLES), crc, data)
 }
 
 /// The algorithm at an explicit width `N` (1 or at least 4), allowing every width to be
