@@ -19,3 +19,6 @@ log = "0.4"
 
 kaonic-frame = { path="../kaonic-frame/" }
 kaonic-crc = { path="../kaonic-crc/" }
+
+[dev-dependencies]
+rand = { version = "=0.8.5", default-features = false, features = ["getrandom"] }
