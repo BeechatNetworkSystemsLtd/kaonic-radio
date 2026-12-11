@@ -46,6 +46,7 @@ impl Kaonic1SRadioFem {
         flt_v2: LinuxOutputPin,
         flt_24: Option<LinuxOutputPin>,
         ant_24: Option<LinuxOutputPin>,
+        ant_24_sel: Antenna,
     ) -> Self {
         Self {
             index,
@@ -59,7 +60,7 @@ impl Kaonic1SRadioFem {
             flt_v2,
             flt_24,
             ant_24,
-            ant_24_sel: Antenna::default(),
+            ant_24_sel,
             held_low: Vec::new(),
         }
     }
@@ -96,6 +97,7 @@ impl Kaonic1SRadioFem {
 
     fn apply_ant_24(&mut self) -> Result<(), KaonicError> {
         if let Some(ant_24) = &mut self.ant_24 {
+            // The line is active for the external antenna; its polarity is the board's.
             match self.ant_24_sel {
                 Antenna::Internal => ant_24.set_low()?,
                 Antenna::External => ant_24.set_high()?,

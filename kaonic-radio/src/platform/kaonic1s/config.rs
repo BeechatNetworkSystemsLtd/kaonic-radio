@@ -17,6 +17,7 @@ use crate::{
         kaonic1s::fem::Kaonic1SRadioFem,
         linux::{LinuxGpioConfig, LinuxGpioLineConfig, LinuxOutputPin, LinuxSpiConfig},
     },
+    radio::Antenna,
 };
 
 const MACHINE_FILE: &str = "/etc/kaonic/kaonic_machine";
@@ -94,14 +95,17 @@ const RADIO_CONFIG_REV_A: [RadioBusConfig; 2] = [
         flt_v1_gpio: LinuxGpioLineConfig {
             chip: "/dev/gpiochip8",
             offset: 10,
+            active_low: false,
         },
         flt_v2_gpio: LinuxGpioLineConfig {
             chip: "/dev/gpiochip8",
             offset: 11,
+            active_low: false,
         },
         flt_24_gpio: Some(LinuxGpioLineConfig {
             chip: "/dev/gpiochip8",
             offset: 12,
+            active_low: false,
         }),
         ant_24_gpio: None,
         bank: bank::PROTO,
@@ -122,14 +126,17 @@ const RADIO_CONFIG_REV_A: [RadioBusConfig; 2] = [
         flt_v1_gpio: LinuxGpioLineConfig {
             chip: "/dev/gpiochip8",
             offset: 0,
+            active_low: false,
         },
         flt_v2_gpio: LinuxGpioLineConfig {
             chip: "/dev/gpiochip8",
             offset: 1,
+            active_low: false,
         },
         flt_24_gpio: Some(LinuxGpioLineConfig {
             chip: "/dev/gpiochip8",
             offset: 2,
+            active_low: false,
         }),
         ant_24_gpio: None,
         bank: bank::PROTO,
@@ -158,18 +165,22 @@ const fn radio_config_rev_b(
             flt_v1_gpio: LinuxGpioLineConfig {
                 chip: "/dev/gpiochip9",
                 offset: 10,
+                active_low: false,
             },
             flt_v2_gpio: LinuxGpioLineConfig {
                 chip: "/dev/gpiochip9",
                 offset: 11,
+                active_low: false,
             },
             flt_24_gpio: Some(LinuxGpioLineConfig {
                 chip: "/dev/gpiochip9",
                 offset: 12,
+                active_low: false,
             }),
             ant_24_gpio: Some(LinuxGpioLineConfig {
                 chip: "/dev/gpiochip9",
                 offset: 13,
+                active_low: false,
             }),
             bank,
             ranges,
@@ -189,18 +200,22 @@ const fn radio_config_rev_b(
             flt_v1_gpio: LinuxGpioLineConfig {
                 chip: "/dev/gpiochip9",
                 offset: 0,
+                active_low: false,
             },
             flt_v2_gpio: LinuxGpioLineConfig {
                 chip: "/dev/gpiochip9",
                 offset: 1,
+                active_low: false,
             },
             flt_24_gpio: Some(LinuxGpioLineConfig {
                 chip: "/dev/gpiochip9",
                 offset: 2,
+                active_low: false,
             }),
             ant_24_gpio: Some(LinuxGpioLineConfig {
                 chip: "/dev/gpiochip9",
                 offset: 14,
+                active_low: false,
             }),
             bank,
             ranges,
@@ -230,15 +245,18 @@ const RADIO_CONFIG_REV_30: [RadioBusConfig; 2] = [
         flt_v1_gpio: LinuxGpioLineConfig {
             chip: "/dev/gpiochip9",
             offset: 10,
+            active_low: false,
         },
         flt_v2_gpio: LinuxGpioLineConfig {
             chip: "/dev/gpiochip9",
             offset: 11,
+            active_low: false,
         },
         flt_24_gpio: None,
         ant_24_gpio: Some(LinuxGpioLineConfig {
             chip: "/dev/gpiochip9",
             offset: 13,
+            active_low: true,
         }),
         bank: bank::KAONIC1S_R30,
         ranges: RANGES_1S,
@@ -258,15 +276,18 @@ const RADIO_CONFIG_REV_30: [RadioBusConfig; 2] = [
         flt_v1_gpio: LinuxGpioLineConfig {
             chip: "/dev/gpiochip9",
             offset: 0,
+            active_low: false,
         },
         flt_v2_gpio: LinuxGpioLineConfig {
             chip: "/dev/gpiochip9",
             offset: 1,
+            active_low: false,
         },
         flt_24_gpio: None,
         ant_24_gpio: Some(LinuxGpioLineConfig {
             chip: "/dev/gpiochip9",
             offset: 14,
+            active_low: true,
         }),
         bank: bank::KAONIC1S_R30,
         ranges: RANGES_1S,
@@ -294,10 +315,12 @@ const RADIO_CONFIG_1X_REV_09: [RadioBusConfig; 2] = [
         flt_v1_gpio: LinuxGpioLineConfig {
             chip: GPIO_EXP0_1X_REV_09,
             offset: 10,
+            active_low: false,
         },
         flt_v2_gpio: LinuxGpioLineConfig {
             chip: GPIO_EXP0_1X_REV_09,
             offset: 11,
+            active_low: false,
         },
         flt_24_gpio: None,
         ant_24_gpio: None,
@@ -309,6 +332,7 @@ const RADIO_CONFIG_1X_REV_09: [RadioBusConfig; 2] = [
         ext_pa_out_en: Some(LinuxGpioLineConfig {
             chip: GPIO_EXP0_1X_REV_09,
             offset: 13,
+            active_low: false,
         }),
     },
     RadioBusConfig {
@@ -322,10 +346,12 @@ const RADIO_CONFIG_1X_REV_09: [RadioBusConfig; 2] = [
         flt_v1_gpio: LinuxGpioLineConfig {
             chip: GPIO_EXP0_1X_REV_09,
             offset: 0,
+            active_low: false,
         },
         flt_v2_gpio: LinuxGpioLineConfig {
             chip: GPIO_EXP0_1X_REV_09,
             offset: 1,
+            active_low: false,
         },
         flt_24_gpio: None,
         ant_24_gpio: None,
@@ -337,6 +363,7 @@ const RADIO_CONFIG_1X_REV_09: [RadioBusConfig; 2] = [
         ext_pa_out_en: Some(LinuxGpioLineConfig {
             chip: GPIO_EXP0_1X_REV_09,
             offset: 14,
+            active_low: false,
         }),
     },
 ];
@@ -362,10 +389,12 @@ pub(super) fn fpga_enable_gpio() -> LinuxGpioLineConfig {
         "stm32mp1-kaonic1x-r09" => LinuxGpioLineConfig {
             chip: GPIO_EXP0_1X_REV_09,
             offset: 7,
+            active_low: false,
         },
         _ => LinuxGpioLineConfig {
             chip: "/dev/gpiochip9",
             offset: 7,
+            active_low: false,
         },
     }
 }
@@ -410,11 +439,17 @@ pub(super) fn create_fem(
         None
     };
 
-    let ant_24 = if let Some(ant_24) = &config.ant_24_gpio {
-        LinuxOutputPin::new_from_line(
-            ant_24.chip,
-            ant_24.offset,
+    // Active selects the external antenna. The line starts low either way: on an active-low
+    // board that is the external connector.
+    let ant_24_boot = match config.ant_24_gpio {
+        Some(line) if line.active_low => Antenna::External,
+        _ => Antenna::Internal,
+    };
+    let ant_24 = if let Some(line) = config.ant_24_gpio {
+        LinuxOutputPin::new_from_config(
+            line,
             &format!("{}-ant-sel-24", config.name),
+            ant_24_boot == Antenna::External,
         )
         .ok()
     } else {
@@ -437,6 +472,7 @@ pub(super) fn create_fem(
         )?,
         flt_24,
         ant_24,
+        ant_24_boot,
     );
 
     fem.set_filter(None, Some(config.start_hz))?;

@@ -37,10 +37,12 @@ pub struct LinuxGpioConfig {
     pub line_name: &'static str,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct LinuxGpioLineConfig {
     pub chip: &'static str,
     pub offset: u32,
+    /// The line is active when low: driving it active sets the pin low.
+    pub active_low: bool,
 }
 
 #[derive(Debug)]
@@ -127,11 +129,17 @@ impl LinuxOutputPin {
     }
 
     pub fn new_from_line(chip: &'static str, offset: u32, name: &str) -> Result<Self, KaonicError> {
-        let gpio = create_gpio_by_line(name, LinuxGpioLineConfig { chip, offset }, {
+        Self::new_from_config(LinuxGpioLineConfig { chip, offset, active_low: false }, name, false)
+    }
+
+    /// The line `line` describes, with its polarity, starting `active` or inactive. On an
+    /// active-low line [`set_high`](Self::set_high) drives the pin low.
+    pub fn new_from_config(line: LinuxGpioLineConfig, name: &str, active: bool) -> Result<Self, KaonicError> {
+        let gpio = create_gpio_by_line(name, line, {
             let mut settings = libgpiod::line::Settings::new()?;
             settings.set_direction(libgpiod::line::Direction::Output)?;
-            settings.set_output_value(Value::InActive)?;
-            settings.set_active_low(false);
+            settings.set_output_value(if active { Value::Active } else { Value::InActive })?;
+            settings.set_active_low(line.active_low);
             settings
         })?;
 
