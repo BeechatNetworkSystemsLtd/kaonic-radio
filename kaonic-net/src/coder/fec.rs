@@ -9,8 +9,7 @@ use crate::{
 /// Frames coded with `kaonic-fec`: CRC32 and byte-interleaved shortened Reed-Solomon at
 /// `LEVEL` (0 CRC only; 1, 2, 3 with 8, 16, 32 parity bytes per block; 4 with 4).
 ///
-/// A clean frame decodes with one CRC check and no Reed-Solomon work, so the receive cost is
-/// tens of microseconds instead of the LDPC decoder's milliseconds. `MAX_PAYLOAD_SIZE` is the
+/// A clean frame decodes with one CRC check and no Reed-Solomon work. `MAX_PAYLOAD_SIZE` is the
 /// largest segment that fits one radio frame (at most 2047 bytes) at this level.
 #[derive(Clone, Debug)]
 pub struct FecPacketCoder<const S: usize, const LEVEL: usize> {
@@ -65,34 +64,44 @@ impl<const S: usize, const LEVEL: usize> PacketCoder<S> for FecPacketCoder<S, LE
         let header = input.header().pack();
         let payload = input.frame().as_slice();
         let length = HEADER_SIZE + payload.len();
+
         if length > self.data.len() {
             return Err(NetworkError::PayloadTooBig);
         }
+
         self.data[..HEADER_SIZE].copy_from_slice(&header);
         self.data[HEADER_SIZE..length].copy_from_slice(payload);
+
         let coded = kaonic_fec::encode(LEVEL, &self.data[..length], &mut self.coded[..Self::MAX_FRAME])
             .map_err(|_| NetworkError::PayloadTooBig)?;
+
         output.clear();
         output.push_data(&self.coded[..coded]).map_err(|_| NetworkError::OutOfMemory)?;
+
         Ok(())
     }
 
     /// # Errors
-    /// [`NetworkError::CorruptedData`] if the frame cannot be corrected, is not an FEC frame or
-    /// is longer than `S`; the packet header's own errors if its header is invalid.
+    /// [`NetworkError::CorruptedData`] if the frame cannot be corrected, is not an FEC frame, is
+    /// longer than `S`, or its packet header is invalid or disagrees with the payload length.
     fn decode(&mut self, input: &Frame<S>, output: &mut Packet<S>) -> Result<(), NetworkError> {
         let frame = input.as_slice();
+
         self.stats.frames += 1;
+
         // A clean frame is read in place; only one that needs correction is copied.
         let data = match kaonic_fec::check(frame) {
             Ok(decoded) => &frame[decoded.payload],
             Err(kaonic_fec::Error::Uncorrectable) if frame.len() <= self.coded.len() => {
                 let work = &mut self.coded[..frame.len()];
+
                 work.copy_from_slice(frame);
+
                 let Ok(decoded) = kaonic_fec::decode(work) else {
                     self.stats.failed += 1;
                     return Err(NetworkError::CorruptedData);
                 };
+
                 self.stats.corrected_frames += 1;
                 self.stats.corrected_bytes += decoded.corrected as u64;
                 &self.coded[decoded.payload]
@@ -102,16 +111,20 @@ impl<const S: usize, const LEVEL: usize> PacketCoder<S> for FecPacketCoder<S, LE
                 return Err(NetworkError::CorruptedData);
             }
         };
-        if data.len() < HEADER_SIZE {
+
+        // The frame carries exactly the packet: its header, then as many bytes as it claims.
+        output.reset();
+
+        let header = data.get(..HEADER_SIZE).map(|header| output.header_mut().unpack(header));
+
+        if !matches!(header, Some(Ok(_))) || output.header().len() as usize != data.len() - HEADER_SIZE {
+            self.stats.failed += 1;
             return Err(NetworkError::CorruptedData);
         }
-        output.reset();
-        output.header_mut().unpack(&data[..HEADER_SIZE])?;
+
         output.frame_mut().clear();
         output.frame_mut().push_data(&data[HEADER_SIZE..]).map_err(|_| NetworkError::OutOfMemory)?;
-        let len = output.header().len() as usize;
-        output.frame_mut().resize(len);
+
         Ok(())
     }
-
 }

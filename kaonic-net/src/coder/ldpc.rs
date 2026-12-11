@@ -128,6 +128,10 @@ impl<const S: usize> PacketCoder<S> for LdpcPacketCoder<S> {
 
             let codeword_len = code.n() / 8;
 
+            if input.len() % codeword_len != 0 {
+                return Err(NetworkError::CorruptedData);
+            }
+
             let mut offset = 0usize;
             while offset < input.len() {
                 let (check, _) = code.decode_bf(
@@ -149,8 +153,13 @@ impl<const S: usize> PacketCoder<S> for LdpcPacketCoder<S> {
             }
         }
 
-        // Resize to original payload length
+        // Trim to the payload length; a header claiming more than was decoded is refused.
         let len = output.header().len() as usize;
+
+        if len > output.frame().len() {
+            return Err(NetworkError::CorruptedData);
+        }
+
         output.frame_mut().resize(len);
 
         Ok(())

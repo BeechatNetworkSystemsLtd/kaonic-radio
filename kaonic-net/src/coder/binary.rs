@@ -44,6 +44,10 @@ impl<const S: usize> PacketCoder<S> for BinaryPacketCoder<S> {
 
         let input = input.as_slice();
 
+        if input.len() < HEADER_SIZE {
+            return Err(NetworkError::CorruptedData);
+        }
+
         // Decode header
         {
             output.header_mut().unpack(&input[..HEADER_SIZE])?;
@@ -56,8 +60,13 @@ impl<const S: usize> PacketCoder<S> for BinaryPacketCoder<S> {
             output.frame_mut().push_data(&input[HEADER_SIZE..])?;
         }
 
-        // Resize to original payload length
+        // Trim to the payload length; a header claiming more than the frame holds is refused.
         let len = output.header().len() as usize;
+
+        if len > output.frame().len() {
+            return Err(NetworkError::CorruptedData);
+        }
+
         output.frame_mut().resize(len);
 
         Ok(())
