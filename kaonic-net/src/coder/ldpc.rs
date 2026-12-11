@@ -1,6 +1,9 @@
+//! LDPC: TC256 for the header, TM2048 (rate 1/2) for the payload.
+
 use kaonic_frame::frame::Frame;
 use labrador_ldpc::LDPCCode;
 
+use super::PacketCoder;
 use crate::{
     error::NetworkError,
     packet::{Packet, HEADER_SIZE},
@@ -11,14 +14,6 @@ pub const PAYLOAD_LDPC_CODE: LDPCCode = LDPCCode::TM2048;
 
 pub const PAYLOAD_LDPC_OUTPUT_BUFFER_SIZE: usize = PAYLOAD_LDPC_CODE.output_len();
 pub const PAYLOAD_LDPC_WORKING_BUFFER_SIZE: usize = PAYLOAD_LDPC_CODE.decode_bf_working_len();
-
-pub trait PacketCoder<const S: usize> {
-    const MAX_PAYLOAD_SIZE: usize;
-
-    fn encode(&mut self, input: &Packet<S>, output: &mut Frame<S>) -> Result<(), NetworkError>;
-
-    fn decode(&mut self, input: &Frame<S>, output: &mut Packet<S>) -> Result<(), NetworkError>;
-}
 
 #[derive(Copy, Clone, Debug)]
 pub struct LdpcPacketCoder<const S: usize> {
@@ -152,62 +147,6 @@ impl<const S: usize> PacketCoder<S> for LdpcPacketCoder<S> {
 
                 offset += codeword_len;
             }
-        }
-
-        // Resize to original payload length
-        let len = output.header().len() as usize;
-        output.frame_mut().resize(len);
-
-        Ok(())
-    }
-}
-
-#[derive(Copy, Clone, Debug)]
-pub struct BinaryPacketCoder<const S: usize> {}
-
-impl<const S: usize> BinaryPacketCoder<S> {
-    pub fn new() -> Self {
-        Self {}
-    }
-}
-
-impl<const S: usize> PacketCoder<S> for BinaryPacketCoder<S> {
-    const MAX_PAYLOAD_SIZE: usize = S - HEADER_SIZE;
-
-    fn encode(&mut self, input: &Packet<S>, output: &mut Frame<S>) -> Result<(), NetworkError> {
-        // Reset output frame
-        output.clear();
-
-        // Encode header
-        {
-            let header_data = input.header().pack();
-            output.push_data(&header_data)?;
-        }
-
-        // Encode payload
-        {
-            let payload_data = input.frame().as_slice();
-            output.push_data(&payload_data)?;
-        }
-
-        Ok(())
-    }
-
-    fn decode(&mut self, input: &Frame<S>, output: &mut Packet<S>) -> Result<(), NetworkError> {
-        output.reset();
-
-        let input = input.as_slice();
-
-        // Decode header
-        {
-            output.header_mut().unpack(&input[..HEADER_SIZE])?;
-        }
-
-        output.frame_mut().clear();
-
-        // Decode payload
-        {
-            output.frame_mut().push_data(&input[HEADER_SIZE..])?;
         }
 
         // Resize to original payload length

@@ -1030,6 +1030,7 @@ name = "kaonic-net"
 version = "0.1.0"
 dependencies = [
  "kaonic-crc",
+ "kaonic-fec",
  "kaonic-frame",
  "labrador-ldpc",
  "log",
