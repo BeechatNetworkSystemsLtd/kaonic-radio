@@ -103,6 +103,11 @@ impl<const S: usize, const R: usize> FrameSegment<S, R> {
         self.len = min(len, S);
     }
 
+    /// Shortens the length to `len`; a longer `len` leaves the frame as it is.
+    pub fn truncate(&mut self, len: usize) {
+        self.len = min(len, self.len);
+    }
+
     /// Extends the length by `len` and returns those bytes to be written. They keep their
     /// previous contents; they are not zeroed.
     ///
@@ -255,6 +260,18 @@ mod tests {
         assert_eq!(frame.as_slice(), b"abc");
         frame.resize(100);
         assert_eq!(frame.len(), 4);
+    }
+
+    #[test]
+    fn truncate_shortens_across_rows_and_never_grows() {
+        let mut frame = FrameSegment::<4, 3>::new();
+        frame.alloc_max_buffer().copy_from_slice(&[7u8; 12]);
+        frame.truncate(9);
+        assert_eq!(frame.len(), 9);
+        frame.truncate(11);
+        assert_eq!(frame.len(), 9);
+        frame.truncate(0);
+        assert!(frame.as_slice().is_empty());
     }
 
     #[test]
