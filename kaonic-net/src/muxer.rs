@@ -7,6 +7,7 @@ use crate::{
     NetworkTime,
 };
 
+/// Collects the segments of one packet: up to `R` segments of `S` bytes.
 #[derive(Copy, Clone, Debug)]
 pub struct PacketMuxer<const S: usize, const R: usize> {
     packets: [Packet<S>; R],
@@ -15,6 +16,7 @@ pub struct PacketMuxer<const S: usize, const R: usize> {
 }
 
 impl<const S: usize, const R: usize> PacketMuxer<S, R> {
+    /// An empty collector.
     pub fn new() -> Self {
         Self {
             count: 0,
@@ -23,6 +25,7 @@ impl<const S: usize, const R: usize> PacketMuxer<S, R> {
         }
     }
 
+    /// Id of the packet being collected, or 0 when empty.
     pub fn packet_id(&self) -> PacketId {
         if self.count == 0 {
             return 0;
@@ -31,10 +34,13 @@ impl<const S: usize, const R: usize> PacketMuxer<S, R> {
         }
     }
 
+    /// Whether no segment has been collected.
     pub fn is_empty(&self) -> bool {
         self.count == 0
     }
 
+    /// Adds a segment; returns `false` if it belongs to another packet, is a duplicate, or
+    /// does not fit.
     pub fn push(&mut self, current_time: NetworkTime, new_packet: &Packet<S>) -> bool {
         // Packet collection is already full
         if self.count >= R {
@@ -66,8 +72,10 @@ impl<const S: usize, const R: usize> PacketMuxer<S, R> {
             }
         }
 
-        // Add new packet to the collection
-        self.packets[self.count] = *new_packet;
+        // Add new packet to the collection, copying only the used bytes.
+        let slot = &mut self.packets[self.count];
+        *slot.header_mut() = *new_header;
+        slot.frame_mut().copy_from_slice(new_packet.frame().as_slice());
         self.count += 1;
 
         self.last_update_time = current_time;
@@ -75,11 +83,13 @@ impl<const S: usize, const R: usize> PacketMuxer<S, R> {
         true
     }
 
+    /// Drops all collected segments.
     pub fn release(&mut self) {
         self.count = 0;
         self.last_update_time = 0;
     }
 
+    /// Whether no segment has arrived for `timeout` since the last one.
     pub fn timeout_reached(
         &self,
         current_time: NetworkTime,
@@ -88,6 +98,7 @@ impl<const S: usize, const R: usize> PacketMuxer<S, R> {
         network_time_elapsed(self.last_update_time, current_time, timeout)
     }
 
+    /// Whether all segments of the packet have arrived.
     pub fn can_assemble(&self) -> bool {
         if self.count == 0 {
             return false;
@@ -102,6 +113,9 @@ impl<const S: usize, const R: usize> PacketMuxer<S, R> {
         return true;
     }
 
+    /// Joins the segments in sequence order into `frame`.
+    ///
+    /// [`NetworkError::TryAgain`] while segments are missing.
     pub fn assemble<'a>(
         &self,
         frame: &'a mut FrameSegment<S, R>,
@@ -150,6 +164,7 @@ pub struct Muxer<const S: usize, const R: usize, const Q: usize> {
 }
 
 impl<const S: usize, const R: usize, const Q: usize> Muxer<S, R, Q> {
+    /// An empty muxer; incomplete packets expire after 500 ms.
     pub fn new() -> Self {
         Self {
             queue: [PacketMuxer::new(); Q],
@@ -157,6 +172,8 @@ impl<const S: usize, const R: usize, const Q: usize> Muxer<S, R, Q> {
         }
     }
 
+    /// Adds a segmented packet to the queue, starting a new slot (and freeing expired ones) if
+    /// its id is new. [`NetworkError::TryAgain`] if all slots are busy.
     pub fn multiplex(
         &mut self,
         current_time: NetworkTime,
@@ -191,6 +208,9 @@ impl<const S: usize, const R: usize, const Q: usize> Muxer<S, R, Q> {
         Err(NetworkError::TryAgain)
     }
 
+    /// Assembles one complete packet into `frame` and frees its slot.
+    ///
+    /// [`NetworkError::TryAgain`] if no packet is complete.
     pub fn process<'a>(
         &mut self,
         frame: &'a mut FrameSegment<S, R>,
@@ -208,6 +228,7 @@ impl<const S: usize, const R: usize, const Q: usize> Muxer<S, R, Q> {
         return Err(NetworkError::TryAgain);
     }
 
+    /// Drops packets whose segments stopped arriving more than the timeout ago.
     pub fn release_expired(&mut self, current_time: NetworkTime) {
         // Release all expired packets
         for px in self.queue.iter_mut() {
