@@ -10,7 +10,13 @@
 module = 0
 duration = 10
 payload_size = 2047
-timeout = 10
+# Packets in flight in client round-trip mode (1 = stop-and-wait).
+window = 1
+# tx_only test (must be set on both sides)
+tx_only = false
+# How long to wait for each echo in round-trip test. Should be increased for slower
+# modulations.
+response_timeout_ms = 200
 
 # Radio Modules
 [radio-0]
