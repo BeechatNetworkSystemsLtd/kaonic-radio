@@ -11,3 +11,4 @@ pub use frequency::RadioChannel;
 pub use frequency::RadioConfig;
 pub use frequency::RadioConfigBuilder;
 pub use modulation::Modulation;
+pub use modulation::TxPowerLimits;

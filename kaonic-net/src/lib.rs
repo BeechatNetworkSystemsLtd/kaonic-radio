@@ -82,15 +82,15 @@ mod tests {
                 .expect("consumed packet");
         }
 
-        let received_data = muxer
-            .process(1, &mut received_frame)
-            .expect("received full frame")
-            .as_slice();
+        let received_packet = muxer
+            .process(&mut received_frame)
+            .expect("received full frame");
+        let received_data = received_packet.as_slice();
 
         assert_eq!(received_data.len(), original_data.len());
         assert_eq!(received_data, original_data);
 
-        assert!(muxer.process(1, &mut received_frame).is_err());
+        assert!(muxer.process(&mut received_frame).is_err());
     }
 
     #[test]
@@ -104,17 +104,14 @@ mod tests {
         };
 
         type Coder = LdpcPacketCoder<FRAME_SIZE>;
-        let mut coder = Coder::new();
+        let coder = Coder::new();
 
-        let mut network =
-            Network::<FRAME_SIZE, MAX_SEGMENTS_COUNT, 6, { Coder::MAX_PAYLOAD_SIZE }, Coder>::new(
-                coder,
-            );
+        let mut network = Network::<FRAME_SIZE, MAX_SEGMENTS_COUNT, 6, Coder>::new(coder);
 
         let mut frames = [Frame::new(); MAX_SEGMENTS_COUNT];
 
         network
-            .transmit(&original_data[..], rng, &mut frames, &mut trx)
+            .transmit(&original_data[..], rng, &mut frames)
             .expect("demuxed frames");
     }
 }

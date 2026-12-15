@@ -15,6 +15,7 @@ members = [
 
     # Algorithms
     "kaonic-net",
+    "kaonic-fec",
     "kaonic-frame",
     "kaonic-crc",
 

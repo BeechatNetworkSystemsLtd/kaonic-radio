@@ -29,6 +29,7 @@ use std::{
 
 use radio_common::{
     modulation::OfdmModulation, Hertz, Modulation, RadioConfig, RadioConfigBuilder,
+    TxPowerLimits,
 };
 
 use crate::{
@@ -101,6 +102,9 @@ const ATTR_PATHS: [&str; ATTR_COUNT] = [
     "frontend/tx_power",
     "fcs",
 ];
+
+/// The frontend pin configuration, written once at start.
+const FE_MODE_ATTR: &str = "frontend/fe_mode";
 
 /// Values of [`Attr::Modulation`], which the driver takes by name.
 const MODULATION_OFDM: u32 = 0;
@@ -320,6 +324,8 @@ pub struct Kaonic1SRadio {
     modulation: Modulation,
     accelerator: Accelerator,
     fpga: Option<Arc<Mutex<Kaonic1SFpga>>>,
+    /// The board's ceiling; every modulation set is capped to it.
+    tx_power: TxPowerLimits,
 }
 
 impl Kaonic1SRadio {
@@ -359,12 +365,25 @@ impl Kaonic1SRadio {
             modulation: Modulation::Ofdm(OfdmModulation::default()),
             accelerator: Accelerator::Native,
             fpga,
+            tx_power: board.tx_power,
         };
 
         // Start from a known state whatever a previous run left behind: one
         // transceiver per chip on the air, the other off.
         for band in radio.bands.iter().flatten() {
             band.link_down();
+        }
+
+        // The board's frontend pin configuration. A driver without the setting
+        // keeps its own (configuration 2).
+        if let Some(band) = &radio.bands[band_index(RadioBand::Band09)] {
+            match band.attrs.write(FE_MODE_ATTR, &board.fe_mode.to_string()) {
+                Ok(()) => log::info!("{}: frontend mode {}", band.iface, board.fe_mode),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    log::warn!("{}: the driver has no frontend mode setting; wanted {}", band.iface, board.fe_mode)
+                }
+                Err(err) => log::warn!("{}: can't set frontend mode {}: {}", band.iface, board.fe_mode, err),
+            }
         }
 
         // The same starting point as the user-space radio, so two boards
@@ -377,7 +396,8 @@ impl Kaonic1SRadio {
         let modulation = Modulation::Ofdm(OfdmModulation {
             tx_power: 18,
             ..Default::default()
-        });
+        })
+        .capped(&board.tx_power);
 
         match band_of(config.freq) {
             Some(band) if radio.bands[band_index(band)].is_some() => {
@@ -512,6 +532,8 @@ impl Radio for Kaonic1SRadio {
     }
 
     fn set_modulation(&mut self, modulation: &Modulation) -> Result<(), KaonicError> {
+        // Never above what the board's amplifier takes, whoever asks.
+        let modulation = &modulation.capped(&self.tx_power);
         log::debug!("set modulation ({}) = {}", self.name, modulation);
 
         self.trx_mut().set_modulation(modulation)?;
@@ -671,6 +693,10 @@ impl Radio for Kaonic1SRadio {
 
     fn band_ranges(&self) -> BandRanges {
         self.fem.ranges()
+    }
+
+    fn tx_power_limits(&self) -> TxPowerLimits {
+        self.tx_power
     }
 
     /// The hub writes the driver's settings itself, so the frequency the

@@ -19,6 +19,11 @@ pub enum QpskRateMode {
     RateMode4 = 0x04,
 }
 
+impl QpskRateMode {
+    /// Rate modes 0 to 4.
+    pub const COUNT: usize = 5;
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct QpskModulation {
     pub fchip: QpskChipFrequency,

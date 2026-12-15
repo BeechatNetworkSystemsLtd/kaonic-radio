@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex, atomic::AtomicUsize};
 
 use linux_embedded_hal::spidev::SpidevOptions;
-use radio_common::{modulation::OfdmModulation, Hertz, Modulation, RadioConfigBuilder};
+use radio_common::{modulation::OfdmModulation, Hertz, Modulation, RadioConfigBuilder, TxPowerLimits};
 use radio_rf215::{
     bus::{Bus, BusError, SpiBus},
     error::RadioError,
@@ -46,9 +46,17 @@ pub fn create_radios(
 
 fn configure_radio_09<I: Bus + Clone>(
     trx: &mut Transreceiver<Band09, I>,
+    fe_mode: u8,
 ) -> Result<(), RadioError> {
+    let pins = match fe_mode {
+        0 => FrontendPinConfig::Mode0,
+        1 => FrontendPinConfig::Mode1,
+        2 => FrontendPinConfig::Mode2,
+        _ => FrontendPinConfig::Mode3,
+    };
+
     trx.radio()
-        .set_control_pad(FrontendPinConfig::Mode2)?
+        .set_control_pad(pins)?
         .set_aux_settings(AuxiliarySettings {
             ext_lna_bypass: false,
             aven: false,
@@ -88,6 +96,8 @@ fn configure_radio<I: Bus + Clone>(
     rf: &mut Rf215<I>,
     index: usize,
     start_hz: u64,
+    tx_power: &TxPowerLimits,
+    fe_mode: u8,
 ) -> Result<(), RadioError> {
     rf.set_config(&radio_rf215::RfConfig {
         output_drive: PadOutputDrive::Drive8mA,
@@ -107,7 +117,7 @@ fn configure_radio<I: Bus + Clone>(
             .build(),
     )?;
 
-    configure_radio_09(rf.trx_09())?;
+    configure_radio_09(rf.trx_09(), fe_mode)?;
     configure_radio_24(rf.trx_24())?;
 
     rf.set_frequency(
@@ -117,10 +127,13 @@ fn configure_radio<I: Bus + Clone>(
             .build(),
     )?;
 
-    rf.configure(&Modulation::Ofdm(OfdmModulation {
-        tx_power: 18,
-        ..Default::default()
-    }))?
+    rf.configure(
+        &Modulation::Ofdm(OfdmModulation {
+            tx_power: 18,
+            ..Default::default()
+        })
+        .capped(tx_power),
+    )?
     .start_receive()?;
 
     Ok(())
@@ -176,11 +189,11 @@ fn create_radio(
 
     log::debug!("configure radio {}", config.name);
 
-    configure_radio(&mut radio, index, config.start_hz)
+    configure_radio(&mut radio, index, config.start_hz, &config.tx_power, config.fe_mode)
         .inspect_err(|_| log::error!("radio config fail for {}", config.name))
         .map_err(|_| BusError::ControlFailure)?;
 
     let fem = create_fem(index, config).map_err(|_| BusError::ControlFailure)?;
 
-    Ok(Kaonic1SRadio::new(radio, radio_event, fem, fpga))
+    Ok(Kaonic1SRadio::new(radio, radio_event, fem, fpga, config.tx_power))
 }

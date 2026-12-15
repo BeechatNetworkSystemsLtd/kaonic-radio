@@ -278,6 +278,24 @@ impl RadioClient {
         }
     }
 
+    /// The highest transmit power the module's board takes, per modulation.
+    pub async fn get_radio_limits(
+        &mut self,
+        module: usize,
+    ) -> Result<crate::protocol::GetRadioLimitsResponse, ControllerError> {
+        let response = self
+            .request(Payload::GetRadioLimitsRequest(
+                crate::protocol::GetRadioLimitsRequest { module },
+            ))
+            .await?;
+
+        match response.payload {
+            Payload::Error => Err(ControllerError::MethodError),
+            Payload::GetRadioLimitsResponse(limits) => Ok(limits),
+            _ => Err(ControllerError::DecodeError),
+        }
+    }
+
     /// Selects a sub-GHz filter by index, or `None` for auto.
     pub async fn set_filter(
         &mut self,
