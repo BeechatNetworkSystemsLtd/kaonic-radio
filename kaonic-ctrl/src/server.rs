@@ -5,19 +5,49 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     error::ControllerError,
-    peer::{Peer, PeerCoder, PeerMessage, PeerReceiver, PeerRx, PeerSender, PeerTx},
+    peer::{Peer, PeerCoder, PeerDispatch, PeerMessage, PeerRx, PeerSender, PeerTx},
 };
 
+/// Answers client requests; runs in the server's socket task, so it should not block.
 pub trait ServerHandler<T> {
+    /// Allocates an empty response for the next request.
     fn new_message(&mut self) -> Box<T>;
+    /// Fills `response` for `request`; returns `None` to send no reply.
     fn handle_message(&mut self, request: &T, response: Box<T>) -> Option<Box<T>>;
 }
 
+/// A control server bound to one UDP socket, serving requests and broadcasting events.
 pub struct Server<T: PeerMessage> {
     peer_send: PeerSender<T>,
 }
 
+/// Runs the handler in the peer's task, avoiding a task switch per request.
+struct HandlerDispatch<H>(H);
+
+impl<T: PeerMessage, H: ServerHandler<T>> PeerDispatch<T> for HandlerDispatch<H> {
+    fn dispatch(&mut self, rx: PeerRx<T>) -> Option<PeerTx<T>> {
+        let message_id = rx.message.message_id();
+        let response = self.0.new_message();
+        let response = self.0.handle_message(&rx.message, response)?;
+
+        log::trace!(
+            "request {} done in {} usec",
+            message_id,
+            rx.time.elapsed().as_micros()
+        );
+
+        Some(PeerTx {
+            time: rx.time,
+            addr: Some(rx.addr),
+            message: response,
+        })
+    }
+}
+
 impl<T: PeerMessage + Send + std::fmt::Debug + 'static> Server<T> {
+    /// Binds `listen_addr` and starts serving in a background task until `cancel` fires.
+    ///
+    /// Messages from `client_recv` are broadcast to every client that wants events.
     pub async fn listen<
         const MTU: usize,
         const R: usize,
@@ -37,101 +67,17 @@ impl<T: PeerMessage + Send + std::fmt::Debug + 'static> Server<T> {
 
         let peer = Peer::new(socket, coder, None);
         let peer_send = peer.tx_send();
-        let peer_recv = peer.rx_recv();
 
-        {
-            let peer_send = peer_send.clone();
-            let cancel = cancel.clone();
-            tokio::spawn(Box::pin(async move {
-                let _ =
-                    Self::manage_requests(handler, peer_send, client_recv, peer_recv, cancel).await;
-            }));
-        }
-
-        {
-            let cancel = cancel.clone();
-            tokio::spawn(Box::pin(async move {
-                let _ = peer.serve(cancel).await;
-            }));
-        }
+        tokio::spawn(peer.serve_with(HandlerDispatch(handler), Some(client_recv), cancel));
 
         Ok(Self { peer_send })
     }
 
+    /// Sends `message` to every client that wants events.
     pub async fn broadcast(&mut self, message: T) {
-        if let Err(_) = self
-            .peer_send
-            .send(PeerTx {
-                time: Instant::now(),
-                addr: None,
-                message: Box::new(message),
-            })
-            .await
-        {
+        let tx = PeerTx { time: Instant::now(), addr: None, message: Box::new(message) };
+        if self.peer_send.send(tx).await.is_err() {
             log::error!("server can't send broadcast");
-        }
-    }
-
-    async fn handle_request<H: ServerHandler<T> + Send>(
-        handler: &mut H,
-        rx: PeerRx<T>,
-        peer_send: &PeerSender<T>,
-        response: Box<T>,
-    ) {
-        let message_id = rx.message.message_id();
-
-        if let Some(response) = handler.handle_message(&rx.message, response) {
-            let _ = peer_send
-                .send(PeerTx {
-                    time: rx.time,
-                    addr: Some(rx.addr),
-                    message: response,
-                })
-                .await;
-
-            log::trace!(
-                "request {} done in {} usec",
-                message_id,
-                rx.time.elapsed().as_micros()
-            );
-        }
-    }
-
-    async fn send_broadcast(message: Box<T>, peer_send: &PeerSender<T>) {
-        if let Err(_) = peer_send
-            .send(PeerTx {
-                time: Instant::now(),
-                addr: None,
-                message,
-            })
-            .await
-        {
-            log::error!("server can't send broadcast");
-        }
-    }
-    async fn manage_requests<H: ServerHandler<T> + Send>(
-        mut handler: H,
-        peer_send: PeerSender<T>,
-        mut client_recv: mpsc::Receiver<Box<T>>,
-        mut peer_recv: PeerReceiver<T>,
-        cancel: CancellationToken,
-    ) {
-        loop {
-            let response = handler.new_message();
-
-            tokio::select! {
-                biased;
-
-                Ok(rx) = peer_recv.recv() => {
-                    Self::handle_request(&mut handler, rx, &peer_send, response).await;
-                },
-                Some(tx) = client_recv.recv() => {
-                    Self::send_broadcast(tx, &peer_send).await;
-                }
-                _ = cancel.cancelled() => {
-                    break;
-                }
-            }
         }
     }
 }

@@ -8,9 +8,10 @@ use std::{
 
 use kaonic_ctrl::{
     protocol::{
-        BandRangeInfo, FilterInfo, GetFiltersResponse, GetRadioLimitsResponse, GetStatisticsResponse, Message,
-        MessageBuilder, Payload, RadioFrame, ReceiveModule, TransmitModule,
+        BandRangeInfo, ConnectResponse, FilterInfo, GetFiltersResponse, GetRadioLimitsResponse, GetStatisticsResponse, Message,
+        Payload, RadioFrame, ReceiveModule, TransmitModule,
     },
+    peer::NETWORK_MTU,
     server::ServerHandler,
 };
 use kaonic_radio::{
@@ -22,9 +23,10 @@ use kaonic_radio::{
     radio::{Radio, RadioBand},
 };
 
-use rand::rngs::OsRng;
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
+
+const COMMD_VERSION: &str = concat!("kaonic-commd/", env!("CARGO_PKG_VERSION"));
 
 pub type SharedRadio = Arc<std::sync::Mutex<PlatformRadio>>;
 const MODULE_EVENT_CHANNEL_CAPACITY: usize = 256;
@@ -60,8 +62,9 @@ impl RadioServer {
     ) -> Result<Self, KaonicError> {
         let mut machine = create_machine()?;
 
-        let (module_rx_send, module_rx_recv) = broadcast::channel(MODULE_EVENT_CHANNEL_CAPACITY);
-        let (module_tx_send, module_tx_recv) = broadcast::channel(MODULE_EVENT_CHANNEL_CAPACITY);
+        // Only gRPC streams subscribe; UDP clients get frames from the radio tasks.
+        let (module_rx_send, _) = broadcast::channel(MODULE_EVENT_CHANNEL_CAPACITY);
+        let (module_tx_send, _) = broadcast::channel(MODULE_EVENT_CHANNEL_CAPACITY);
 
         let mut radio_index = 0;
         let mut radios = Vec::new();
@@ -92,6 +95,7 @@ impl RadioServer {
             {
                 let cancel = cancel.clone();
                 let module_rx_send = module_rx_send.clone();
+                let client_send = client_send.clone();
                 let radio = radio.clone();
                 let module_stats = module_stats.clone();
 
@@ -99,6 +103,7 @@ impl RadioServer {
                     Self::manage_radio(
                         radio_index as u16,
                         radio,
+                        client_send,
                         module_rx_send,
                         event_recv,
                         cancel,
@@ -111,22 +116,6 @@ impl RadioServer {
             radio_index += 1;
             radios.push(radio);
             stats.push(module_stats);
-        }
-
-        {
-            let cancel = cancel.clone();
-            let client_send = client_send.clone();
-            tokio::spawn(Box::pin(async move {
-                let _ = Self::manage_module_receive(client_send, module_rx_recv, cancel).await;
-            }));
-        }
-
-        {
-            let cancel = cancel.clone();
-            let client_send = client_send.clone();
-            tokio::spawn(Box::pin(async move {
-                let _ = Self::manage_module_transmit(client_send, module_tx_recv, cancel).await;
-            }));
         }
 
         Ok(Self {
@@ -170,82 +159,19 @@ impl RadioServer {
         self.module_tx_send.clone()
     }
 
-    async fn manage_module_receive(
-        client_send: mpsc::Sender<Box<Message>>,
-        mut module_rx_recv: broadcast::Receiver<Box<ReceiveModule>>,
-        cancel: CancellationToken,
-    ) {
-        loop {
-            tokio::select! {
-                biased;
-
-                recv_result = module_rx_recv.recv() => match recv_result {
-                    Ok(rx) => {
-                        let _ = client_send.send(Box::new(MessageBuilder::new()
-                            .with_rnd_id(OsRng)
-                            .with_payload(Payload::ReceiveModule(*rx))
-                            .build())).await;
-                    }
-                    Err(broadcast::error::RecvError::Lagged(skipped)) => {
-                        log::warn!("radio server rx stream lagged by {skipped} messages");
-                        continue;
-                    }
-                    Err(broadcast::error::RecvError::Closed) => break,
-                },
-
-                _ = cancel.cancelled() => {
-                    break;
-                }
-            }
-        }
-    }
-
-    async fn manage_module_transmit(
-        client_send: mpsc::Sender<Box<Message>>,
-        mut module_tx_recv: broadcast::Receiver<Box<TransmitModule>>,
-        cancel: CancellationToken,
-    ) {
-        loop {
-            tokio::select! {
-                biased;
-
-
-                recv_result = module_tx_recv.recv() => match recv_result {
-                    Ok(tx) => {
-                        if false {
-                            let _ = client_send.send(Box::new(MessageBuilder::new()
-                                .with_rnd_id(OsRng)
-                                .with_payload(Payload::TransmitModuleEvent(*tx))
-                                .build())).await;
-                        }
-                    }
-                    Err(broadcast::error::RecvError::Lagged(skipped)) => {
-                        log::warn!("radio server tx stream lagged by {skipped} messages");
-                        continue;
-                    }
-                    Err(broadcast::error::RecvError::Closed) => break,
-                },
-
-                _ = cancel.cancelled() => {
-                    break;
-                }
-            }
-        }
-    }
-
     async fn manage_radio(
         module: u16,
         radio: SharedRadio,
+        client_send: mpsc::Sender<Box<Message>>,
         module_rx_send: broadcast::Sender<Box<ReceiveModule>>,
         mut event_recv: watch::Receiver<bool>,
         cancel: CancellationToken,
         stats: SharedModuleStats,
     ) {
         let mut rx_frame = PlatformRadioFrame::new();
+        let ids = kaonic_ctrl::IdGen::new();
 
         loop {
-            let mut receive_module = Box::new(ReceiveModule::new());
-
             tokio::select! {
                 biased;
 
@@ -253,23 +179,30 @@ impl RadioServer {
                     let _ = radio.lock().unwrap().update_event();
 
                     loop {
-                        match radio.lock().unwrap()
-                            .receive(rx_frame.clear(), PLATFORM_RECEIVE_TIMEOUT)
-                        {
+                        let result = radio.lock().unwrap().receive(rx_frame.clear(), PLATFORM_RECEIVE_TIMEOUT);
+                        match result {
                             Ok(rr) => {
                                 let frame_len = rx_frame.len() as u64;
                                 stats.rx_packets.fetch_add(1, Ordering::Relaxed);
                                 stats.rx_bytes.fetch_add(frame_len, Ordering::Relaxed);
 
-                                receive_module.module = module.into();
-                                receive_module.frame = RadioFrame::new_from_frame(&rx_frame);
-                                receive_module.rssi = rr.rssi;
+                                let received = ReceiveModule {
+                                    module: module.into(),
+                                    frame: RadioFrame::new_from_frame(&rx_frame),
+                                    rssi: rr.rssi,
+                                };
 
-                                if let Err(_) = module_rx_send.send(receive_module) {
-                                    log::error!("can't send module-rx event");
+                                if module_rx_send.receiver_count() > 0 {
+                                    let _ = module_rx_send.send(Box::new(received));
                                 }
 
-                                receive_module = Box::new(ReceiveModule::new());
+                                let mut message = Box::new(Message::new());
+                                message.id = ids.next_id();
+                                message.payload = Payload::ReceiveModule(received);
+
+                                if client_send.send(message).await.is_err() {
+                                    return;
+                                }
                             }
                             Err(KaonicError::Timeout) => {
                                 break;
@@ -299,9 +232,13 @@ impl ServerHandler<Message> for RadioServer {
     ) -> Option<Box<Message>> {
         let start_time = Instant::now();
 
-        *response.as_mut() = request.clone();
+        // Copy the header only, not the 2 KB payload.
+        response.pattern = request.pattern;
+        response.version = request.version;
+        response.id = request.id;
+        response.flags = request.flags;
 
-        match request.payload {
+        match &request.payload {
             Payload::TransmitModuleRequest(tx) => {
                 if tx.module < self.radios.len() {
                     let mut radio = self.radios[tx.module].lock().unwrap();
@@ -316,7 +253,9 @@ impl ServerHandler<Message> for RadioServer {
                         self.stats[tx.module]
                             .tx_bytes
                             .fetch_add(frame_len, Ordering::Relaxed);
-                        let _ = self.module_tx_send.send(Box::new(tx));
+                        if self.module_tx_send.receiver_count() > 0 {
+                            let _ = self.module_tx_send.send(Box::new(*tx));
+                        }
                         response.payload = Payload::TransmitModuleResponse;
                     } else {
                         self.stats[tx.module]
@@ -529,7 +468,14 @@ impl ServerHandler<Message> for RadioServer {
             Payload::Ping => {
                 response.payload = Payload::Pong;
             }
-            _ => {}
+            Payload::ConnectRequest(connect) => {
+                let granted = ConnectResponse::grant(connect, COMMD_VERSION, NETWORK_MTU);
+                log::debug!("client {} connected, datagrams up to {} B", connect.version, granted.mtu);
+                response.payload = Payload::ConnectResponse(granted);
+            }
+            other => {
+                response.payload = other.clone();
+            }
         }
 
         log::trace!("request took {} usec", start_time.elapsed().as_micros());

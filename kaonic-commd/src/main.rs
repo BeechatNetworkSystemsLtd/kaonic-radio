@@ -1,4 +1,5 @@
 use kaonic_ctrl::{
+    peer::NETWORK_MTU,
     protocol::{MessageCoder, RADIO_FRAME_SIZE},
     server::Server,
 };
@@ -11,7 +12,7 @@ use crate::radio_server::RadioServer;
 mod grpc_server;
 mod radio_server;
 
-const SERVER_MTU: usize = 1400;
+const SERVER_MTU: usize = NETWORK_MTU;
 const SERVER_SEGMENTS: usize = 5;
 
 const UDP_ADDR: &str = "0.0.0.0:9090";
