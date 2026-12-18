@@ -1,10 +1,13 @@
 use crate::{error::NetworkError, network_time_elapsed, packet::PacketId, NetworkTime};
 use core::marker::PhantomData;
 
+/// Delivers a response of type `T` to whoever made the request.
 pub trait Responder<T> {
+    /// Delivers `response` to the request `id`.
     fn respond(self, id: PacketId, response: T);
 }
 
+/// A pending request that expires after its timeout; `R` delivers its response of type `T`.
 pub struct Request<T, R: Responder<T>> {
     id: PacketId,
     start_time: NetworkTime,
@@ -14,6 +17,7 @@ pub struct Request<T, R: Responder<T>> {
 }
 
 impl<T, R: Responder<T>> Request<T, R> {
+    /// A request `id` made at `current_time`.
     pub fn new(
         id: PacketId,
         current_time: NetworkTime,
@@ -30,6 +34,7 @@ impl<T, R: Responder<T>> Request<T, R> {
     }
 }
 
+/// Up to `Q` pending requests, matched to responses by id.
 pub struct RequestQueue<const Q: usize, T, R>
 where
     R: Responder<T>,
@@ -38,12 +43,14 @@ where
 }
 
 impl<const Q: usize, T, R: Responder<T>> RequestQueue<Q, T, R> {
+    /// An empty queue.
     pub fn new() -> Self {
         Self {
             queue: core::array::from_fn(|_| None),
         }
     }
 
+    /// Delivers `item` to request `id` and removes it; ignored if no such request is pending.
     pub fn response(&mut self, id: PacketId, item: T) {
         let request = self
             .queue
@@ -56,6 +63,22 @@ impl<const Q: usize, T, R: Responder<T>> RequestQueue<Q, T, R> {
         }
     }
 
+    /// Removes request `id` and returns its responder.
+    pub fn take(&mut self, id: PacketId) -> Option<R> {
+        self.queue
+            .iter_mut()
+            .find_map(|slot| slot.take_if(|request| request.id == id))
+            .map(|request| request.responder)
+    }
+
+    /// Removes request `id`.
+    pub fn cancel(&mut self, id: PacketId) {
+        let _ = self.take(id);
+    }
+
+    /// Registers request `id`, first dropping expired ones.
+    ///
+    /// [`NetworkError::Busy`] if all `Q` slots are taken.
     pub fn request(
         &mut self,
         id: PacketId,
